@@ -1,0 +1,9 @@
+env: 
+  habitat_config_path: /home/noidvan/workspaces/instruct_nav_ws/habitat-lab/habitat-lab/habitat/config/benchmark/nav/vln_r2r.yaml
+  split: val_unseen
+  scenes_dir: /home/noidvan/workspaces/instruct_nav_ws/habitat-lab/data/scene_datasets/mp3d
+  data_path: /home/noidvan/workspaces/instruct_nav_ws/data/tasks/vln_r2r_mp3d_v1/val_unseen/val_unseen.json.gz
+  scene_dataset: 1/home/noidvan/workspaces/instruct_nav_ws/habitat-lab/data/scene_datasets/mp3d/mp3d.scene_dataset_config.json
+
+pipeline: 
+  total_episodes: 100

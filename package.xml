@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>habitat_bridge</name>
+  <version>0.0.1</version>
+  <description>Habitat Sim and Habitat Lab ROS bridge for vision-language navigation</description>
+  <maintainer email="i.lin@mail.utoronto.ca">Yifan Lin</maintainer>
+  <license>MIT</license>
+
+  <exec_depend>roslibpy</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>
