@@ -8,9 +8,8 @@ from omegaconf import OmegaConf
 # This node connects to a running rosbridge_server and publishes/subscribes to ROS topics.
 
 class HabitatRosBridgeNode:
-    def __init__(self, habitat_cfg_path: str, ros_host='localhost', ros_port=9090, publish_rate=10):
+    def __init__(self, habitat_cfg_path: str, ros_host='localhost', ros_port=9090):
         self.client = roslibpy.Ros(host=ros_host, port=ros_port)
-        self.publish_rate = publish_rate
         habitat_cfg = OmegaConf.load(habitat_cfg_path)
         self.env = HabitatEnv(habitat_cfg)
         self.last_episode_over = None

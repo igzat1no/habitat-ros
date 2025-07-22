@@ -28,10 +28,7 @@ def main():
     parser.add_argument('--ros-port', 
                        type=int, default=9090,
                        help='ROS bridge port (default: 9090)')
-    parser.add_argument('--publish-rate', 
-                       type=int, default=10,
-                       help='Command processing rate in Hz (default: 10)')
-    
+
     args = parser.parse_args()
     
     # Resolve config path relative to script location
@@ -44,15 +41,13 @@ def main():
     
     print(f"Starting Habitat ROS Bridge with config: {args.config}")
     print(f"ROS Bridge: {args.ros_host}:{args.ros_port}")
-    print(f"Command processing rate: {args.publish_rate} Hz")
     
     try:
         # Create and start the node
         node = HabitatRosBridgeNode(
             habitat_cfg_path=args.config,
             ros_host=args.ros_host,
-            ros_port=args.ros_port,
-            publish_rate=args.publish_rate
+            ros_port=args.ros_port
         )
         
         # Store node reference for signal handler
