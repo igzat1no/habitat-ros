@@ -1,0 +1,9 @@
+env:
+  habitat_config_path: /home/zongtai/Project/Codes/habitat-lab/habitat-lab/habitat/config/benchmark/nav/objectnav/objectnav_hm3d.yaml
+  split: val
+  scenes_dir: /home/zongtai/Project/Data/scene_datasets/
+  data_path: /home/zongtai/Project/Data/objectnav_hm3d_v2/val/val.json.gz
+  scene_dataset: /home/zongtai/Project/Data/scene_datasets/hm3d/hm3d_annotated_basis.scene_dataset_config.json
+
+pipeline:
+  total_episodes: 100

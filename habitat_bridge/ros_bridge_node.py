@@ -17,7 +17,7 @@ class HabitatRosBridgeNode:
 
         self.command_queue = queue.Queue()
         self._running = False
-        
+
         self._setup_publishers()
         self._setup_subscribers()
 
@@ -72,12 +72,12 @@ class HabitatRosBridgeNode:
     def process_commands(self):
         """Process all queued commands and publish state if any command was executed"""
         commands_executed = False
-        
+
         # Process all queued commands
         while not self.command_queue.empty():
             try:
                 command, data = self.command_queue.get_nowait()
-                
+
                 if command == 'step':
                     self.env.step(data)
                     commands_executed = True
@@ -87,11 +87,11 @@ class HabitatRosBridgeNode:
                 elif command == 'set_episode':
                     self.env.set_episode(data)
                     commands_executed = True
-                    
+
                 self.command_queue.task_done()
             except queue.Empty:
                 break
-        
+
         # Only publish if we executed any commands (state changed)
         if commands_executed:
             self.publish_state()
@@ -122,21 +122,21 @@ class HabitatRosBridgeNode:
             self.episode_over_pub.publish(roslibpy.Message({'data': episode_over}))
             self.last_episode_over = episode_over
         # Publish instruction_text if changed
-        instruction_text = self.env.get_instruction_text()
-        if instruction_text != self.last_instruction_text:
-            self.instruction_pub.publish(roslibpy.Message({'data': instruction_text}))
-            self.last_instruction_text = instruction_text
+        # instruction_text = self.env.get_instruction_text()
+        # if instruction_text != self.last_instruction_text:
+        #     self.instruction_pub.publish(roslibpy.Message({'data': instruction_text}))
+        #     self.last_instruction_text = instruction_text
 
     def _make_transform(self, parent, child, pos, quat):
         # geometry_msgs/TransformStamped
         quat_x, quat_y, quat_z, quat_w = float(quat.x), float(quat.y), float(quat.z), float(quat.w)
-        
+
         # Handle position
         if hasattr(pos, '__len__') and len(pos) >= 3:
             pos_x, pos_y, pos_z = float(pos[0]), float(pos[1]), float(pos[2])
         else:
             pos_x, pos_y, pos_z = 0.0, 0.0, 0.0
-        
+
         return {
             'header': {
                 'stamp': self._ros_time(),
@@ -156,10 +156,10 @@ class HabitatRosBridgeNode:
     def _make_image_msg(self, img, frame_id, encoding):
         # sensor_msgs/Image
         # img: numpy array (H, W, C) or (H, W)
-        
+
         # Ensure image is contiguous in memory
         img = np.ascontiguousarray(img)
-        
+
         # Calculate step size correctly
         if len(img.shape) == 3:
             # Color image (H, W, C)
@@ -167,10 +167,10 @@ class HabitatRosBridgeNode:
         else:
             # Grayscale image (H, W)
             step = img.itemsize
-        
+
         # Convert to bytes properly for ROS
         img_bytes = img.tobytes()
-        
+
         img_msg = {
             'header': {
                 'stamp': self._ros_time(),
@@ -219,18 +219,18 @@ class HabitatRosBridgeNode:
         """Start the ROS client connection"""
         self.client.run()
         self._running = True
-        
+
         # Publish initial state
         self.publish_state()
-        
+
         while self._running:
             # Process any queued commands
             self.process_commands()
-            
+
             # Small sleep to prevent busy waiting
             time.sleep(0.001)
 
     def stop(self):
         """Stop the node and close connections"""
         self._running = False
-        self.client.terminate() 
+        self.client.terminate()

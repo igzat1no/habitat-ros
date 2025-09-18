@@ -1,13 +1,15 @@
-import habitat
-from omegaconf import DictConfig
+import os
 from typing import Any
-from habitat.config.read_write import read_write
-from habitat.config.default_structured_configs import CollisionsMeasurementConfig, \
-    FogOfWarConfig, \
-    TopDownMapMeasurementConfig
-import numpy as np
-from quaternion import rotate_vectors, from_rotation_matrix
+
+import habitat
 import habitat_sim
+import numpy as np
+from habitat.config.default_structured_configs import (
+    CollisionsMeasurementConfig, FogOfWarConfig, TopDownMapMeasurementConfig)
+from habitat.config.read_write import read_write
+from omegaconf import DictConfig
+from quaternion import from_rotation_matrix, rotate_vectors
+
 
 class HabitatEnv():
     def __init__(self, cfg: DictConfig):
@@ -19,16 +21,19 @@ class HabitatEnv():
         self.num_episodes = self.env.number_of_episodes
         self.habitat2ros = from_rotation_matrix([[0, 0, -1], [-1, 0, 0], [0, 1, 0]])
         self.ros2cam = from_rotation_matrix([[0, -1, 0], [0, 0, -1], [1, 0, 0]])
-    
+
     def set_config(self):
         with read_write(self.habitat_config):
+            data_path = "/home/zongtai/Project/Data/"
             self.habitat_config.habitat.dataset.split = self.cfg.env.split
-            self.habitat_config.habitat.dataset.scenes_dir = self.cfg.env.scenes_dir
-            self.habitat_config.habitat.dataset.data_path = self.cfg.env.data_path
-            self.habitat_config.habitat.simulator.scene_dataset = self.cfg.env.scene_dataset
-            
+            self.habitat_config.habitat.dataset.scenes_dir = os.path.join(data_path, "scene_datasets")
+            self.habitat_config.habitat.dataset.data_path = os.path.join(data_path, "objectnav_hm3d_v2/{split}/{split}.json.gz")
+            self.habitat_config.habitat.simulator.scene_dataset = os.path.join(data_path, "scene_datasets/hm3d_v0.2/hm3d_annotated_basis.scene_dataset_config.json")
+
             self.habitat_config.habitat.environment.iterator_options.num_episode_sample = self.cfg.pipeline.total_episodes
-            
+            self.habitat_config.habitat.environment.iterator_options.shuffle = False
+            self.habitat_config.habitat.environment.iterator_options.group_by_scene = False
+
             self.habitat_config.habitat.task.measurements.update(
                 {
                     "top_down_map": TopDownMapMeasurementConfig(
@@ -43,19 +48,19 @@ class HabitatEnv():
                         fog_of_war=FogOfWarConfig(
                             draw=True,
                             visibility_dist=5.0,
-                            fov=90,
+                            fov=79,
                         ),
                     ),
                     "collisions": CollisionsMeasurementConfig(),
                 }
             )
-            
-            self.habitat_config.habitat.simulator.agents.main_agent.sim_sensors.depth_sensor.max_depth = 255.0
+
+            self.habitat_config.habitat.simulator.agents.main_agent.sim_sensors.depth_sensor.max_depth = 5.0
             self.habitat_config.habitat.simulator.agents.main_agent.sim_sensors.depth_sensor.normalize_depth = False
             self.habitat_config.habitat.task.measurements.success.success_distance = 0.25
-        
+
         return self.habitat_config
-    
+
     def get_distance(self, pos1: np.ndarray, pos2: np.ndarray) -> float:
         return self.env.sim.geodesic_distance(pos1, pos2)
 
@@ -80,7 +85,7 @@ class HabitatEnv():
 
     def reset(self):
         self.obs = self.env.reset()
-    
+
     def step(self, action: int):
         """
         habitat.sims.habitat_simulator.actions.HabitatSimActions
@@ -93,24 +98,24 @@ class HabitatEnv():
         """
         self.obs = self.env.step(action)
 
-    def get_instruction_text(self) -> str:
-        return self.env.current_episode.instruction.instruction_text
-    
+    # def get_instruction_text(self) -> str:
+    #     return self.env.current_episode.instruction.instruction_text
+
     def get_metrics(self) -> dict:
         return self.env.get_metrics()
-    
+
     def is_episode_over(self) -> bool:
         return self.env.episode_over
-    
+
     def get_image(self) -> tuple[np.ndarray, np.ndarray]:
         rgb_image = self.obs['rgb']
         depth_image = self.obs['depth']
         return rgb_image, depth_image
-    
+
     def set_episode(self, episode_index: int):
         self.env.episode_iterator.set_next_episode_by_index(episode_index)
 
-    def get_depth_intrinsic(self) -> np.ndarray:        
+    def get_depth_intrinsic(self) -> np.ndarray:
         width = self.habitat_config.habitat.simulator.agents.main_agent.sim_sensors.depth_sensor.width
         height = self.habitat_config.habitat.simulator.agents.main_agent.sim_sensors.depth_sensor.height
         hfov = self.habitat_config.habitat.simulator.agents.main_agent.sim_sensors.depth_sensor.hfov
