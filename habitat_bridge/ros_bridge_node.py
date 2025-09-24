@@ -4,6 +4,7 @@ import time
 import queue
 from env.habitat_env import HabitatEnv
 from omegaconf import OmegaConf
+import threading
 
 # This node connects to a running rosbridge_server and publishes/subscribes to ROS topics.
 
@@ -27,14 +28,33 @@ class HabitatRosBridgeNode:
         self.depth_pub = roslibpy.Topic(self.client, '/habitat/depth/image_raw', 'sensor_msgs/Image')
         self.pointcloud_pub = roslibpy.Topic(self.client, '/registered_scan', 'sensor_msgs/PointCloud2')
         self.pose_pub = roslibpy.Topic(self.client, '/state_estimation', 'nav_msgs/Odometry')
-        # self.rgb_camera_info_pub = roslibpy.Topic(self.client, '/habitat/rgb/camera_info', 'sensor_msgs/CameraInfo')
-        # self.depth_camera_info_pub = roslibpy.Topic(self.client, '/habitat/depth/camera_info', 'sensor_msgs/CameraInfo')
         self.episode_over_pub = roslibpy.Topic(self.client, '/habitat/episode_over', 'std_msgs/Bool')
-        # self.instruction_pub = roslibpy.Topic(self.client, '/habitat/instruction_text', 'std_msgs/String')
         self.tf_pub = roslibpy.Topic(self.client, '/tf', 'tf2_msgs/TFMessage')
+        self.body_pos = None
+        self.body_quat = None
+
+    def start_high_freq_publishers(self, hz=100.0):
+        period = 1.0 / hz
+
+        def loop():
+            next_time = time.perf_counter()
+            while self._running:
+                self.tf_pub.publish(roslibpy.Message({
+                    'transforms': [self._make_transform_msg(self.body_pos, self.body_quat)]}))
+                self.pose_pub.publish(roslibpy.Message(
+                    self._make_pose_msg(self.body_pos, self.body_quat)))
+
+                next_time += period
+                sleep_time = next_time - time.perf_counter()
+                if sleep_time > 0:
+                    time.sleep(sleep_time)
+                else:
+                    next_time = time.perf_counter()
+
+        threading.Thread(target=loop, daemon=True).start()
 
     def _setup_subscribers(self):
-        self.joy_sub = roslibpy.Topic(self.client, '/joy', 'sensor_msgs/Joy')
+        self.joy_sub = roslibpy.Topic(self.client, '/teleop_key', 'sensor_msgs/Joy')
         self.joy_sub.subscribe(self._joy_callback)
         self.reset_sub = roslibpy.Topic(self.client, '/habitat/reset', 'std_msgs/Empty')
         self.reset_sub.subscribe(self._reset_callback)
@@ -101,11 +121,11 @@ class HabitatRosBridgeNode:
     def publish_state(self):
         # Get state
         body_pos, body_quat, raw_pos, raw_quat = self.env.get_state()
-
-        self.tf_pub.publish(roslibpy.Message({'transforms': [self._make_transform_msg(body_pos, body_quat)]}))
-        self.pose_pub.publish(roslibpy.Message(self._make_pose_msg(body_pos, body_quat)))
+        self.body_pos = body_pos
+        self.body_quat = body_quat
 
         rgb_image, depth_image = self.env.get_image()
+        depth_image[np.where((depth_image < 0.51) | (depth_image > 4.99))] = 0
         self.rgb_pub.publish(roslibpy.Message(self._make_image_msg(rgb_image, 'rgb_camera', 'rgb8')))
         self.depth_pub.publish(roslibpy.Message(self._make_image_msg(depth_image, 'depth_camera', '32FC1')))
         self.pointcloud_pub.publish(roslibpy.Message(self._make_pointcloud_msg(raw_pos, raw_quat, depth_image)))
@@ -117,8 +137,8 @@ class HabitatRosBridgeNode:
 
     def _make_pose_msg(self, pos, quat):
         quat_x, quat_y, quat_z, quat_w = float(quat.x), float(quat.y), float(quat.z), float(quat.w)
-        print("pos", pos)
-        print("quat", quat)
+        # print("pos", pos)
+        # print("quat", quat)
         return {
             'header': {
                 'stamp': self._ros_time(),
@@ -267,7 +287,7 @@ class HabitatRosBridgeNode:
 
         # Publish initial state
         self.publish_state()
-
+        self.start_high_freq_publishers(hz=50.0)
         while self._running:
             # Process any queued commands
             self.process_commands()

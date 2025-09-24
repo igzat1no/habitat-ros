@@ -22,8 +22,8 @@ def get_pointcloud_from_depth(depth:np.ndarray,intrinsic:np.ndarray):
         depth = depth[:,:,0]
 
     # print min and max
-    # print(f'Min: {np.min(depth)}')
-    # print(f'Max: {np.max(depth)}')
+    print(f'Min: {np.min(depth)}')
+    print(f'Max: {np.max(depth)}')
 
     filter_z,filter_x = np.where(depth>0)
     depth_values = depth[filter_z,filter_x]
@@ -131,6 +131,7 @@ class HabitatEnv():
         agent_state = self.env.sim.get_agent_state()
         print("agent_state", agent_state)
         body_pos = rotate_vectors(self.habitat2ros, agent_state.position)
+        body_pos[2] = body_pos[2] + 0.6
         body_quat = self.habitat2ros * agent_state.rotation * self.habitat2ros.conjugate()
         raw_pos = rotate_vectors(self.habitat2ros, agent_state.sensor_states['depth'].position)
         raw_quat = self.habitat2ros * agent_state.sensor_states['depth'].rotation

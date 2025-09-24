@@ -19,7 +19,7 @@ import time
 class TeleopKeyNode(Node):
     def __init__(self):
         super().__init__('teleop_key_node')
-        self.pub = self.create_publisher(Joy, '/joy', 10)
+        self.pub = self.create_publisher(Joy, '/teleop_key', 10)
         self.running = True
         self.key_thread = threading.Thread(target=self.key_loop)
         self.key_thread.daemon = True
@@ -75,4 +75,4 @@ def main(args=None):
     rclpy.shutdown()
 
 if __name__ == '__main__':
-    main() 
+    main()
