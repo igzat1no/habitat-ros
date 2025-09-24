@@ -22,13 +22,15 @@ class HabitatRosBridgeNode:
         self._setup_subscribers()
 
     def _setup_publishers(self):
-        self.state_pub = roslibpy.Topic(self.client, '/habitat/state', 'geometry_msgs/TransformStamped')
+        # self.state_pub = roslibpy.Topic(self.client, '/habitat/state', 'geometry_msgs/TransformStamped')
         self.rgb_pub = roslibpy.Topic(self.client, '/habitat/rgb/image_raw', 'sensor_msgs/Image')
         self.depth_pub = roslibpy.Topic(self.client, '/habitat/depth/image_raw', 'sensor_msgs/Image')
-        self.rgb_camera_info_pub = roslibpy.Topic(self.client, '/habitat/rgb/camera_info', 'sensor_msgs/CameraInfo')
-        self.depth_camera_info_pub = roslibpy.Topic(self.client, '/habitat/depth/camera_info', 'sensor_msgs/CameraInfo')
+        self.pointcloud_pub = roslibpy.Topic(self.client, '/registered_scan', 'sensor_msgs/PointCloud2')
+        self.pose_pub = roslibpy.Topic(self.client, '/state_estimation', 'nav_msgs/Odometry')
+        # self.rgb_camera_info_pub = roslibpy.Topic(self.client, '/habitat/rgb/camera_info', 'sensor_msgs/CameraInfo')
+        # self.depth_camera_info_pub = roslibpy.Topic(self.client, '/habitat/depth/camera_info', 'sensor_msgs/CameraInfo')
         self.episode_over_pub = roslibpy.Topic(self.client, '/habitat/episode_over', 'std_msgs/Bool')
-        self.instruction_pub = roslibpy.Topic(self.client, '/habitat/instruction_text', 'std_msgs/String')
+        # self.instruction_pub = roslibpy.Topic(self.client, '/habitat/instruction_text', 'std_msgs/String')
         self.tf_pub = roslibpy.Topic(self.client, '/tf', 'tf2_msgs/TFMessage')
 
     def _setup_subscribers(self):
@@ -98,58 +100,50 @@ class HabitatRosBridgeNode:
 
     def publish_state(self):
         # Get state
-        body_pos, body_quat, rgb_pos, rgb_quat, depth_pos, depth_quat = self.env.get_state()
-        # Publish TFs for body, rgb, and depth
-        tf_msgs = []
-        tf_msgs.append(self._make_transform('map', 'base_link', body_pos, body_quat))
-        tf_msgs.append(self._make_transform('map', 'rgb_camera', rgb_pos, rgb_quat))
-        tf_msgs.append(self._make_transform('map', 'depth_camera', depth_pos, depth_quat))
-        self.tf_pub.publish(roslibpy.Message({'transforms': tf_msgs}))
-        # Publish state as TransformStamped (body)
-        self.state_pub.publish(roslibpy.Message(self._make_transform('map', 'base_link', body_pos, body_quat)))
-        # Publish images
+        body_pos, body_quat, raw_pos, raw_quat = self.env.get_state()
+
+        self.tf_pub.publish(roslibpy.Message({'transforms': [self._make_transform_msg(body_pos, body_quat)]}))
+        self.pose_pub.publish(roslibpy.Message(self._make_pose_msg(body_pos, body_quat)))
+
         rgb_image, depth_image = self.env.get_image()
         self.rgb_pub.publish(roslibpy.Message(self._make_image_msg(rgb_image, 'rgb_camera', 'rgb8')))
         self.depth_pub.publish(roslibpy.Message(self._make_image_msg(depth_image, 'depth_camera', '32FC1')))
-        # Publish camera info
-        rgb_intrinsic = self.env.get_rgb_intrinsic()
-        depth_intrinsic = self.env.get_depth_intrinsic()
-        self.rgb_camera_info_pub.publish(roslibpy.Message(self._make_camera_info_msg(rgb_intrinsic, 'rgb_camera')))
-        self.depth_camera_info_pub.publish(roslibpy.Message(self._make_camera_info_msg(depth_intrinsic, 'depth_camera')))
-        # Publish episode_over if changed
+        self.pointcloud_pub.publish(roslibpy.Message(self._make_pointcloud_msg(raw_pos, raw_quat, depth_image)))
+
         episode_over = self.env.is_episode_over()
         if episode_over != self.last_episode_over:
             self.episode_over_pub.publish(roslibpy.Message({'data': episode_over}))
             self.last_episode_over = episode_over
-        # Publish instruction_text if changed
-        # instruction_text = self.env.get_instruction_text()
-        # if instruction_text != self.last_instruction_text:
-        #     self.instruction_pub.publish(roslibpy.Message({'data': instruction_text}))
-        #     self.last_instruction_text = instruction_text
 
-    def _make_transform(self, parent, child, pos, quat):
-        # geometry_msgs/TransformStamped
+    def _make_pose_msg(self, pos, quat):
         quat_x, quat_y, quat_z, quat_w = float(quat.x), float(quat.y), float(quat.z), float(quat.w)
-
-        # Handle position
-        if hasattr(pos, '__len__') and len(pos) >= 3:
-            pos_x, pos_y, pos_z = float(pos[0]), float(pos[1]), float(pos[2])
-        else:
-            pos_x, pos_y, pos_z = 0.0, 0.0, 0.0
-
+        print("pos", pos)
+        print("quat", quat)
         return {
             'header': {
                 'stamp': self._ros_time(),
-                'frame_id': parent
+                'frame_id': 'map'
             },
-            'child_frame_id': child,
-            'transform': {
-                'translation': {
-                    'x': pos_x, 'y': pos_y, 'z': pos_z
-                },
-                'rotation': {
-                    'x': quat_x, 'y': quat_y, 'z': quat_z, 'w': quat_w
+            'child_frame_id': 'sensor',
+            'pose': {
+                'pose': {
+                    'position': {'x': float(pos[0]), 'y': float(pos[1]), 'z': float(pos[2])},
+                    'orientation': {'x': quat_x, 'y': quat_y, 'z': quat_z, 'w': quat_w}
                 }
+            }
+        }
+
+    def _make_transform_msg(self, pos, quat):
+        quat_x, quat_y, quat_z, quat_w = float(quat.x), float(quat.y), float(quat.z), float(quat.w)
+        return {
+            'header': {
+                'stamp': self._ros_time(),
+                'frame_id': 'map'
+            },
+            'child_frame_id': 'sensor',
+            'transform': {
+                'translation': {'x': float(pos[0]), 'y': float(pos[1]), 'z': float(pos[2])},
+                'rotation': {'x': quat_x, 'y': quat_y, 'z': quat_z, 'w': quat_w}
             }
         }
 
@@ -208,12 +202,63 @@ class HabitatRosBridgeNode:
         }
         return msg
 
+    def _make_pointcloud_msg(self, body_pos, body_quat, depth_image):
+        pointcloud = self.env.get_pointcloud(depth_image, body_pos, body_quat)
+        return self._numpy_to_pointcloud2(pointcloud)
+
+    def _numpy_to_pointcloud2(self, points_np, frame_id='map'):
+        """
+        将n×3的numpy数组转换为PointCloud2消息
+
+        Args:
+            points_np: numpy数组，形状为(n, 3)，包含x, y, z坐标
+            frame_id: 坐标系ID，默认为'map'
+
+        Returns:
+            dict: PointCloud2消息字典
+        """
+        import numpy as np
+
+        # 确保输入是n×3的数组
+        if points_np.shape[1] != 3:
+            raise ValueError(f"Expected points_np to have shape (n, 3), got {points_np.shape}")
+
+        # 确保数据类型为float32
+        points_np = points_np.astype(np.float32)
+
+        points_np = points_np[::8]
+
+        # 添加intensity字段（设为0）
+        points_with_intensity = np.column_stack([points_np, np.zeros(points_np.shape[0], dtype=np.float32)])
+
+        msg = {
+            'header': {
+                'stamp': self._ros_time(),
+                'frame_id': frame_id
+            },
+            'height': 1,
+            'width': points_np.shape[0],
+            'fields': [
+                {'name': 'x', 'offset': 0, 'datatype': 7, 'count': 1},      # FLOAT32
+                {'name': 'y', 'offset': 4, 'datatype': 7, 'count': 1},      # FLOAT32
+                {'name': 'z', 'offset': 8, 'datatype': 7, 'count': 1},      # FLOAT32
+                {'name': 'intensity', 'offset': 12, 'datatype': 7, 'count': 1}  # FLOAT32
+            ],
+            'is_bigendian': False,
+            'point_step': 16,  # 4个float32 = 16字节
+            'row_step': 16 * points_np.shape[0],
+            'data': list(points_with_intensity.tobytes()),
+            'is_dense': False,
+        }
+        print(points_np.shape[0], len(msg['data']))
+        return msg
+
     def _ros_time(self):
         # Returns a dict with secs and nsecs
         t = time.time()
         secs = int(t)
         nsecs = int((t - secs) * 1e9)
-        return {'secs': secs, 'nsecs': nsecs}
+        return {'sec': secs, 'nsecs': nsecs}
 
     def start(self):
         """Start the ROS client connection"""
