@@ -127,13 +127,13 @@ class HabitatEnv():
     #     quat = self.habitat2ros * quat * self.habitat2ros.conjugate()
     #     return quat
 
-    def get_state(self) -> tuple[np.ndarray, Any, np.ndarray, Any, np.ndarray, Any]:
+    def get_state(self) -> tuple[np.ndarray, Any, np.ndarray, Any]:
         agent_state = self.env.sim.get_agent_state()
         print("agent_state", agent_state)
         body_pos = rotate_vectors(self.habitat2ros, agent_state.position)
         body_quat = self.habitat2ros * agent_state.rotation * self.habitat2ros.conjugate()
         raw_pos = rotate_vectors(self.habitat2ros, agent_state.sensor_states['depth'].position)
-        raw_quat = self.habitat2ros * agent_state.sensor_states['depth'].rotation * self.habitat2ros.conjugate()
+        raw_quat = self.habitat2ros * agent_state.sensor_states['depth'].rotation
         return body_pos, body_quat, raw_pos, raw_quat
 
     def reset(self):
@@ -200,10 +200,6 @@ class HabitatEnv():
         o3d.io.write_point_cloud(f'pcd_original_{self.ind}.ply', o3d.geometry.PointCloud(o3d.utility.Vector3dVector(pcd)))
 
         rotation = as_rotation_matrix(raw_quat)
-        # transform_matrix = np.array([[1,0,0],
-        #                             [0,0,1],
-        #                             [0,1,0]])
-        # rotation = np.matmul(transform_matrix,rotation)
         pcd = translate_to_world(pcd, raw_pos, rotation)
         # save pcd
         o3d.io.write_point_cloud(f'pcd_{self.ind}.ply', o3d.geometry.PointCloud(o3d.utility.Vector3dVector(pcd)))
